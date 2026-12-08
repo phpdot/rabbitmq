@@ -95,6 +95,21 @@ queue with `x-max-priority` for priorities to order delivery). A delivered id is
 acknowledged** once the handler returns, even when it throws: success, retry and failure are
 recorded in the publication store, so this path uses no retry queue and no dead letter.
 
+### Reading database changes
+
+`Cdc\RabbitMqChangeSource` implements `ChangeSourceInterface` for `phpdot/cdc`: it hands the
+drain one change message at a time, in the order the queue holds them.
+
+```php
+use PHPdot\RabbitMQ\Cdc\RabbitMqChangeSource;
+
+new RabbitMqChangeSource($connection, $tracer, queue: 'app.changes');
+```
+
+Every delivery is acknowledged once the drain has taken it — a change is never retried. A lost
+connection is logged, waited out and the queue consumed again; the source returns only when the
+broker ends the consume.
+
 ### CLI commands
 
 The package ships Symfony Console commands for operating queues — `rabbitmq:status`, `rabbitmq:queues`,
