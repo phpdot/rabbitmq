@@ -79,6 +79,22 @@ $result = $conn->replay('tasks.process.dead')
     ->execute();
 ```
 
+### Carrying event publications
+
+`Event\RabbitMqPublicationTransport` implements `PublicationTransportInterface` for
+`phpdot/event-outbox`: it moves a publication's id from the relay to the workers.
+
+```php
+use PHPdot\RabbitMQ\Event\RabbitMqPublicationTransport;
+
+new RabbitMqPublicationTransport($connection, $tracer, exchange: 'events', queue: 'events.work', routingKey: 'publication');
+```
+
+The message body is the id and nothing else, published with the listener's priority (declare the
+queue with `x-max-priority` for priorities to order delivery). A delivered id is **always
+acknowledged** once the handler returns, even when it throws: success, retry and failure are
+recorded in the publication store, so this path uses no retry queue and no dead letter.
+
 ### CLI commands
 
 The package ships Symfony Console commands for operating queues — `rabbitmq:status`, `rabbitmq:queues`,
