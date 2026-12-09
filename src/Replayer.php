@@ -123,7 +123,8 @@ final class Replayer
         $originalRoutingKey = $message->originalRoutingKey();
 
         if ($originalExchange === '') {
-            $this->tracer->channel('queue')->error('Cannot replay message without original exchange, acknowledging', [
+            $this->tracer->channel('queue')->error('replay.no_original_exchange', [
+                'outcome' => 'acknowledged',
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
             ]);
@@ -169,7 +170,7 @@ final class Replayer
         $amqpMsg->ack();
         $replayed++;
 
-        $this->tracer->channel('queue')->info('Message replayed', [
+        $this->tracer->channel('queue')->info('replay.replayed', [
             'queue' => $this->queue,
             'message_id' => $message->messageId(),
             'exchange' => $originalExchange,
@@ -191,7 +192,7 @@ final class Replayer
         $amqpMsg->ack();
         $removed++;
 
-        $this->tracer->channel('queue')->info('Message removed from dead letter queue', [
+        $this->tracer->channel('queue')->info('replay.removed', [
             'queue' => $this->queue,
             'message_id' => $message->messageId(),
         ]);
@@ -211,7 +212,7 @@ final class Replayer
         $amqpMsg->nack(true);
         $skipped++;
 
-        $this->tracer->channel('queue')->debug('Message skipped during replay', [
+        $this->tracer->channel('queue')->debug('replay.skipped', [
             'queue' => $this->queue,
             'message_id' => $message->messageId(),
         ]);

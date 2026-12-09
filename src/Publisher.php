@@ -232,7 +232,7 @@ final class Publisher
                 $message = new AMQPMessage($body, $msgProperties);
                 $channel->basic_publish($message, $exchange, $routingKey);
 
-                $this->tracer->current()->debug('Message published', [
+                $this->tracer->current()->debug('message.published', [
                     'exchange' => $exchange,
                     'routing_key' => $routingKey,
                     'message_id' => $messageId,

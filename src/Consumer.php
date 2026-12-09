@@ -204,7 +204,7 @@ final class Consumer
                 TaskStatus::DEAD => $this->handleDead($amqpMsg, $message, 'Marked as dead by handler'),
             };
         } catch (Throwable $e) {
-            $this->tracer->channel('queue')->error('Consumer error', [
+            $this->tracer->channel('queue')->error('consumer.failed', [
                 'queue' => $this->queue,
                 'exception' => [
                     'class' => $e::class,
@@ -239,7 +239,8 @@ final class Consumer
         try {
             ($this->onRetryCallback)($message, $attempt);
         } catch (Throwable $callbackFailure) {
-            $this->tracer->channel('queue')->error('onRetry callback threw — the message stays settled', [
+            $this->tracer->channel('queue')->error('consumer.retry_callback_failed', [
+                'outcome' => 'settled',
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'error' => $callbackFailure->getMessage(),
@@ -265,7 +266,8 @@ final class Consumer
         try {
             ($this->onDeadCallback)($message, $reason);
         } catch (Throwable $callbackFailure) {
-            $this->tracer->channel('queue')->error('onDead callback threw — the message stays settled', [
+            $this->tracer->channel('queue')->error('consumer.dead_callback_failed', [
+                'outcome' => 'settled',
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'error' => $callbackFailure->getMessage(),
@@ -285,7 +287,7 @@ final class Consumer
     {
         $amqpMsg->ack();
 
-        $this->tracer->channel('queue')->debug('Message processed successfully', [
+        $this->tracer->channel('queue')->debug('message.processed', [
             'queue' => $this->queue,
             'message_id' => $message->messageId(),
         ]);
@@ -305,7 +307,7 @@ final class Consumer
         $maxRetries = $message->maxRetries();
 
         if ($maxRetries > 0 && $retryCount >= $maxRetries) {
-            $this->tracer->channel('queue')->notice('Max retries exceeded, sending to dead letter', [
+            $this->tracer->channel('queue')->notice('message.retries_exhausted', [
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'retry_count' => $retryCount,
@@ -324,7 +326,8 @@ final class Consumer
                 ($this->onRetryCallback)($message, $retryCount + 1);
             }
 
-            $this->tracer->channel('queue')->error('RETRY verdict on a queue with no retry infrastructure — message discarded', [
+            $this->tracer->channel('queue')->error('message.retry_unavailable', [
+                'outcome' => 'discarded',
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'fix' => "enable retry on the queue so nack(requeue: false) lands in its retry queue",
@@ -334,7 +337,7 @@ final class Consumer
         }
 
         if ($maxRetries <= 0) {
-            $this->tracer->channel('queue')->warning('Retrying without an x-retries-max cap — the message will cycle indefinitely', [
+            $this->tracer->channel('queue')->warning('message.retry_uncapped', [
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'fix' => 'Publisher::retry(n) stamps the cap',
@@ -345,7 +348,7 @@ final class Consumer
 
         $this->fireRetryCallback($message, $retryCount + 1);
 
-        $this->tracer->channel('queue')->debug('Message nacked for retry', [
+        $this->tracer->channel('queue')->debug('message.retried', [
             'queue' => $this->queue,
             'message_id' => $message->messageId(),
             'retry_count' => $retryCount + 1,
@@ -368,7 +371,8 @@ final class Consumer
         if ($dlxExchange === null) {
             $amqpMsg->nack(false);
 
-            $this->tracer->channel('queue')->error('No dead letter exchange configured, message discarded', [
+            $this->tracer->channel('queue')->error('message.dead_letter_unconfigured', [
+                'outcome' => 'discarded',
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'reason' => $reason,
@@ -419,7 +423,8 @@ final class Consumer
         } catch (Throwable $publishFailure) {
             $amqpMsg->nack(true);
 
-            $this->tracer->channel('queue')->error('Dead-letter publish failed — message requeued, not lost', [
+            $this->tracer->channel('queue')->error('message.dead_letter_failed', [
+                'outcome' => 'requeued',
                 'queue' => $this->queue,
                 'message_id' => $message->messageId(),
                 'reason' => $reason,
@@ -433,7 +438,7 @@ final class Consumer
 
         $this->fireDeadCallback($message, $reason);
 
-        $this->tracer->channel('queue')->notice('Message sent to dead letter', [
+        $this->tracer->channel('queue')->notice('message.dead_lettered', [
             'queue' => $this->queue,
             'message_id' => $message->messageId(),
             'reason' => $reason,

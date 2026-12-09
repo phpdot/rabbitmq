@@ -72,7 +72,7 @@ final class RabbitMQConnection
             $this->channel = $this->connection->channel();
             $this->connected = true;
 
-            $this->tracer->channel('queue')->info('Connected to RabbitMQ', [
+            $this->tracer->channel('queue')->info('connection.opened', [
                 'host' => $this->config->host,
                 'port' => $this->config->port,
                 'vhost' => $this->config->vhost,
@@ -140,7 +140,7 @@ final class RabbitMQConnection
             try {
                 $this->connect();
 
-                $this->tracer->channel('queue')->info('Reconnected to RabbitMQ', [
+                $this->tracer->channel('queue')->info('connection.reopened', [
                     'attempt' => $attempt,
                 ]);
 
@@ -149,7 +149,7 @@ final class RabbitMQConnection
                 $lastError = $e->getMessage();
                 $delay = $this->config->retryDelayMs * (2 ** ($attempt - 1));
 
-                $this->tracer->channel('queue')->warning('Reconnection attempt failed', [
+                $this->tracer->channel('queue')->warning('connection.reopen_failed', [
                     'attempt' => $attempt,
                     'max_retries' => $this->config->maxRetries,
                     'delay_ms' => $delay,
@@ -160,7 +160,7 @@ final class RabbitMQConnection
             }
         }
 
-        $this->tracer->channel('queue')->critical('RabbitMQ connection permanently lost after retries', [
+        $this->tracer->channel('queue')->critical('connection.lost', [
             'max_retries' => $this->config->maxRetries,
             'error' => $lastError,
         ]);

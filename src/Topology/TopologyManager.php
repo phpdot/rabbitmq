@@ -78,7 +78,7 @@ final class TopologyManager
 
         $this->declaredExchanges[$exchange] = true;
 
-        $this->tracer->channel('queue')->debug('Exchange declared', ['exchange' => $exchange]);
+        $this->tracer->channel('queue')->debug('exchange.declared', ['exchange' => $exchange]);
 
         foreach ($this->config->queues as $queueName => $queueConfig) {
             $bindings = $queueConfig['bindings'] ?? [];

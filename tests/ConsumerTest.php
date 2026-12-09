@@ -22,6 +22,8 @@ use ReflectionClass;
 
 final class ConsumerTest extends TestCase
 {
+    private SilentTracer $tracer;
+
     /**
      * Creates a Consumer with a real RabbitMQConnection whose internals are
      * wired to a mock channel via reflection (RabbitMQConnection is final).
@@ -45,7 +47,7 @@ final class ConsumerTest extends TestCase
         $connection = $this->buildFakeConnection($config, $channel);
 
         $topology = new TopologyManager($config, new SilentTracer());
-        $consumer = new Consumer($queue, $connection, $topology, new SilentTracer());
+        $consumer = new Consumer($queue, $connection, $topology, $this->tracer = new SilentTracer());
 
         return [$consumer, $channel];
     }
@@ -132,6 +134,36 @@ final class ConsumerTest extends TestCase
                     $handler = null;
                 }
             });
+    }
+
+    #[Test]
+    public function everyLineTheConsumerWritesIsAStableKeyNeverASentence(): void
+    {
+        [$consumer, $channel] = $this->createConsumer();
+        $this->setupConsumeLoop($channel, $this->createAmqpMessage($channel));
+        $channel->expects(self::once())->method(self::logicalOr('basic_ack', 'basic_nack'));
+        $consumer->execute(static fn(Message $msg): TaskStatus => TaskStatus::SUCCESS);
+        $settled = $this->tracer->written;
+
+        [$consumer, $channel] = $this->createConsumer();
+        $this->setupConsumeLoop($channel, $this->createAmqpMessage($channel));
+        $channel->expects(self::once())->method(self::logicalOr('basic_ack', 'basic_nack'));
+        $consumer->execute(static fn(Message $msg): TaskStatus => TaskStatus::RETRY);
+        $retried = $this->tracer->written;
+
+        [$consumer, $channel] = $this->createConsumer();
+        $this->setupConsumeLoop($channel, $this->createAmqpMessage($channel));
+        $channel->expects(self::once())->method(self::logicalOr('basic_ack', 'basic_nack'));
+        $consumer->execute(static fn(Message $msg): TaskStatus => TaskStatus::DEAD);
+        $dead = $this->tracer->written;
+
+        self::assertSame(['message.processed'], $settled);
+        self::assertSame(['message.retry_unavailable'], $retried);
+        self::assertSame(['message.dead_letter_unconfigured'], $dead);
+
+        foreach ([...$settled, ...$retried, ...$dead] as $line) {
+            self::assertMatchesRegularExpression('/^[a-z_]+\.[a-z_]+$/D', $line);
+        }
     }
 
     #[Test]

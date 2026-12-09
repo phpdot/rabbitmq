@@ -19,6 +19,9 @@ final class SilentTracer implements TracerInterface
 {
     public int $spans = 0;
 
+    /** @var list<string> */
+    public array $written = [];
+
     public function channel(string $name): self
     {
         return $this;
@@ -50,41 +53,57 @@ final class SilentTracer implements TracerInterface
 
     public function debug(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function info(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function notice(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function warning(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function error(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function critical(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function alert(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 
     public function emergency(string $message, array $context = []): PendingLogInterface
     {
+        $this->written[] = $message;
+
         return SilentPendingLog::make();
     }
 }
