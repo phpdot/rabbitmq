@@ -27,15 +27,15 @@ final class RetryDeadLetterTest extends TestCase
     {
         try {
             (new RabbitMQConnection(new RabbitMQConfig(
-                host: getenv('RABBITMQ_HOST') ?: 'localhost',
-                port: (int) (getenv('RABBITMQ_PORT') ?: 5672),
-                username: getenv('RABBITMQ_USER') ?: 'guest',
-                password: getenv('RABBITMQ_PASS') ?: 'guest',
+                host: self::env('RABBITMQ_HOST', 'localhost'),
+                port: (int) self::env('RABBITMQ_PORT', '5672'),
+                username: self::env('RABBITMQ_USER', 'guest'),
+                password: self::env('RABBITMQ_PASS', 'guest'),
                 timeoutMs: 500,
                 maxRetries: 1,
             ), new SilentTracer()))->connect()->close();
         } catch (ConnectionException $e) {
-            $this->markTestSkipped('RabbitMQ is not available: ' . $e->getMessage());
+            self::markTestSkipped('RabbitMQ is not available: ' . $e->getMessage());
         }
 
         $suffix = uniqid();
@@ -45,10 +45,10 @@ final class RetryDeadLetterTest extends TestCase
         $this->deadQueue = 'test.dead.queue.' . $suffix;
 
         $this->connection = new RabbitMQConnection(new RabbitMQConfig(
-            host: getenv('RABBITMQ_HOST') ?: 'localhost',
-            port: (int) (getenv('RABBITMQ_PORT') ?: 5672),
-            username: getenv('RABBITMQ_USER') ?: 'guest',
-            password: getenv('RABBITMQ_PASS') ?: 'guest',
+            host: self::env('RABBITMQ_HOST', 'localhost'),
+            port: (int) self::env('RABBITMQ_PORT', '5672'),
+            username: self::env('RABBITMQ_USER', 'guest'),
+            password: self::env('RABBITMQ_PASS', 'guest'),
             exchanges: [
                 $this->exchangeName => ['type' => 'direct', 'durable' => true, 'auto_delete' => true],
                 $this->deadExchange => ['type' => 'direct', 'durable' => true, 'auto_delete' => true],
@@ -94,8 +94,8 @@ final class RetryDeadLetterTest extends TestCase
     public function retryInfrastructureCreatedByTopologyManager(): void
     {
         $config = new RabbitMQConfig(
-            host: getenv('RABBITMQ_HOST') ?: 'localhost',
-            port: (int) (getenv('RABBITMQ_PORT') ?: 5672),
+            host: self::env('RABBITMQ_HOST', 'localhost'),
+            port: (int) self::env('RABBITMQ_PORT', '5672'),
             exchanges: [
                 $this->exchangeName => ['type' => 'direct', 'durable' => true, 'auto_delete' => true],
                 $this->deadExchange => ['type' => 'direct', 'durable' => true, 'auto_delete' => true],
@@ -123,7 +123,6 @@ final class RetryDeadLetterTest extends TestCase
 
         $retryQueue = $this->queueName . '.retry';
 
-        /** @var array{string, int, int} $result */
         $result = $channel->queue_declare($retryQueue, true);
 
         self::assertIsArray($result);
@@ -133,8 +132,8 @@ final class RetryDeadLetterTest extends TestCase
     public function nackWithDlxRoutesToRetryQueue(): void
     {
         $config = new RabbitMQConfig(
-            host: getenv('RABBITMQ_HOST') ?: 'localhost',
-            port: (int) (getenv('RABBITMQ_PORT') ?: 5672),
+            host: self::env('RABBITMQ_HOST', 'localhost'),
+            port: (int) self::env('RABBITMQ_PORT', '5672'),
             exchanges: [
                 $this->exchangeName => ['type' => 'direct', 'durable' => true, 'auto_delete' => true],
                 $this->deadExchange => ['type' => 'direct', 'durable' => true, 'auto_delete' => true],
@@ -233,5 +232,12 @@ final class RetryDeadLetterTest extends TestCase
         $topology = new TopologyManager($config, new SilentTracer());
 
         self::assertNull($topology->getDeadLetterExchange('myqueue'));
+    }
+
+    private static function env(string $name, string $default): string
+    {
+        $value = getenv($name);
+
+        return $value === false || $value === '' || $value === '0' ? $default : $value;
     }
 }

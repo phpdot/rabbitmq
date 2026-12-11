@@ -41,7 +41,7 @@ final class RabbitMqPublicationTransportTest extends TestCase
 
         $connection = new RabbitMQConnection($config, new SilentTracer());
         $reflection = new ReflectionClass($connection);
-        $stream = $this->createStub(AMQPStreamConnection::class);
+        $stream = self::createStub(AMQPStreamConnection::class);
         $stream->method('isConnected')->willReturn(true);
         $reflection->getProperty('connected')->setValue($connection, true);
         $reflection->getProperty('channel')->setValue($connection, $this->channel);
@@ -84,7 +84,7 @@ final class RabbitMqPublicationTransportTest extends TestCase
         $received = [];
         $this->deliver('a1b2c3');
 
-        $this->channel->expects(self::once())->method('basic_ack')->with('tag-1');
+        $this->channel->expects(self::once())->method('basic_ack')->with(1);
         $this->channel->expects(self::never())->method('basic_publish');
 
         $this->transport->consume(static function (string $id) use (&$received): void {
@@ -99,7 +99,7 @@ final class RabbitMqPublicationTransportTest extends TestCase
     {
         $this->deliver('a1b2c3');
 
-        $this->channel->expects(self::once())->method('basic_ack')->with('tag-1');
+        $this->channel->expects(self::once())->method('basic_ack')->with(1);
         $this->channel->expects(self::never())->method('basic_nack');
         $this->channel->expects(self::never())->method('basic_reject');
         $this->channel->expects(self::never())->method('basic_publish');
@@ -113,7 +113,7 @@ final class RabbitMqPublicationTransportTest extends TestCase
     {
         $message = new AMQPMessage($id, ['message_id' => 'm-1']);
         $message->setChannel($this->channel);
-        $message->setDeliveryInfo('tag-1', false, 'events', 'publication');
+        $message->setDeliveryInfo(1, false, 'events', 'publication');
 
         $handler = null;
 

@@ -130,15 +130,15 @@ final class RabbitMQConfigTest extends TestCase
     {
         $config = new RabbitMQConfig();
 
-        self::assertIsString($config->host);
-        self::assertIsInt($config->port);
-        self::assertIsString($config->username);
-        self::assertIsString($config->password);
-        self::assertIsString($config->vhost);
-        self::assertIsInt($config->timeoutMs);
-        self::assertIsInt($config->maxRetries);
-        self::assertIsInt($config->retryDelayMs);
-        self::assertIsArray($config->exchanges);
-        self::assertIsArray($config->queues);
+        self::assertSame('localhost', $config->host);
+        self::assertSame(5672, $config->port);
+        self::assertSame('guest', $config->username);
+        self::assertSame('guest', $config->password);
+        self::assertSame('/', $config->vhost);
+        self::assertSame(3000, $config->timeoutMs);
+        self::assertSame(3, $config->maxRetries);
+        self::assertSame(1000, $config->retryDelayMs);
+        self::assertSame([], $config->exchanges);
+        self::assertSame([], $config->queues);
     }
 }

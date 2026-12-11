@@ -55,7 +55,7 @@ final class RabbitMqChangeSourceTest extends TestCase
 
         $connection = new RabbitMQConnection($config, new SilentTracer());
         $reflection = new ReflectionClass($connection);
-        $stream = $this->createStub(AMQPStreamConnection::class);
+        $stream = self::createStub(AMQPStreamConnection::class);
         $stream->method('isConnected')->willReturn(true);
         $reflection->getProperty('connected')->setValue($connection, true);
         $reflection->getProperty('channel')->setValue($connection, $this->channel);
@@ -74,10 +74,10 @@ final class RabbitMqChangeSourceTest extends TestCase
         $delivered = 0;
         $this->channel->method('wait')->willReturnCallback(function () use (&$delivered): void {
             $delivered++;
-            $this->deliver('{"n":' . $delivered . '}', 'tag-' . $delivered);
+            $this->deliver('{"n":' . $delivered . '}', $delivered);
         });
         $acknowledged = [];
-        $this->channel->expects(self::exactly(2))->method('basic_ack')->willReturnCallback(static function (string $tag) use (&$acknowledged): void {
+        $this->channel->expects(self::exactly(2))->method('basic_ack')->willReturnCallback(static function (int $tag) use (&$acknowledged): void {
             $acknowledged[] = $tag;
         });
 
@@ -86,16 +86,16 @@ final class RabbitMqChangeSourceTest extends TestCase
         });
 
         self::assertSame(['{"n":1}', '{"n":2}'], $received);
-        self::assertSame(['tag-1', 'tag-2'], $acknowledged);
+        self::assertSame([1, 2], $acknowledged);
     }
 
     #[Test]
     public function aHandlerThatThrowsIsStillAcknowledgedAndNeverRetried(): void
     {
         $this->channel->method('is_consuming')->willReturnOnConsecutiveCalls(true, false);
-        $this->channel->method('wait')->willReturnCallback(fn() => $this->deliver('{}', 'tag-1'));
+        $this->channel->method('wait')->willReturnCallback(fn() => $this->deliver('{}', 1));
 
-        $this->channel->expects(self::once())->method('basic_ack')->with('tag-1');
+        $this->channel->expects(self::once())->method('basic_ack')->with(1);
         $this->channel->expects(self::never())->method('basic_nack');
         $this->channel->expects(self::never())->method('basic_reject');
         $this->channel->expects(self::never())->method('basic_publish');
@@ -117,10 +117,10 @@ final class RabbitMqChangeSourceTest extends TestCase
                 throw new AMQPIOException('broken pipe');
             }
 
-            $this->deliver('{"after":"reconnect"}', 'tag-9');
+            $this->deliver('{"after":"reconnect"}', 9);
         });
         $this->channel->expects(self::exactly(2))->method('basic_consume');
-        $this->channel->expects(self::once())->method('basic_ack')->with('tag-9');
+        $this->channel->expects(self::once())->method('basic_ack')->with(9);
 
         $this->source->consume(static function (string $body) use (&$received): void {
             $received[] = $body;
@@ -139,7 +139,7 @@ final class RabbitMqChangeSourceTest extends TestCase
         $this->source->consume(static function (): void {});
     }
 
-    private function deliver(string $body, string $tag): void
+    private function deliver(string $body, int $tag): void
     {
         $message = new AMQPMessage($body, ['message_id' => 'm-' . $tag]);
         $message->setChannel($this->channel);

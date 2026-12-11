@@ -63,7 +63,7 @@ final class PublisherTest extends TestCase
         $refChannel = $ref->getProperty('channel');
         $refChannel->setValue($connection, $channel);
 
-        $streamConn = $this->createStub(AMQPStreamConnection::class);
+        $streamConn = self::createStub(AMQPStreamConnection::class);
         $streamConn->method('isConnected')->willReturn(true);
 
         $refConn = $ref->getProperty('connection');

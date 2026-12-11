@@ -69,7 +69,7 @@ final class ReplayerTest extends TestCase
         $refChannel = $ref->getProperty('channel');
         $refChannel->setValue($connection, $channel);
 
-        $streamConn = $this->createStub(AMQPStreamConnection::class);
+        $streamConn = self::createStub(AMQPStreamConnection::class);
         $streamConn->method('isConnected')->willReturn(true);
 
         $refConn = $ref->getProperty('connection');
@@ -89,7 +89,7 @@ final class ReplayerTest extends TestCase
         string $body = '{"data":"test"}',
         array $headers = [],
         array $properties = [],
-        string $deliveryTag = 'tag-1',
+        int $deliveryTag = 1,
         string $messageId = 'msg-001',
     ): AMQPMessage {
         $defaultHeaders = [
@@ -139,7 +139,7 @@ final class ReplayerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::once())
             ->method('basic_publish');
@@ -276,7 +276,7 @@ final class ReplayerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::never())
             ->method('basic_publish');
@@ -295,7 +295,7 @@ final class ReplayerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::never())
             ->method('basic_publish');
@@ -315,7 +315,7 @@ final class ReplayerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1', false, true);
+            ->with(1, false, true);
 
         $result = $replayer->execute(static fn(Message $m): ReplayAction => ReplayAction::SKIP);
 
@@ -329,9 +329,9 @@ final class ReplayerTest extends TestCase
     {
         [$replayer, $channel] = $this->createReplayer();
 
-        $msg1 = $this->createDlqMessage($channel, deliveryTag: 'tag-1', messageId: 'msg-1');
-        $msg2 = $this->createDlqMessage($channel, deliveryTag: 'tag-2', messageId: 'msg-2');
-        $msg3 = $this->createDlqMessage($channel, deliveryTag: 'tag-3', messageId: 'msg-3');
+        $msg1 = $this->createDlqMessage($channel, deliveryTag: 1, messageId: 'msg-1');
+        $msg2 = $this->createDlqMessage($channel, deliveryTag: 2, messageId: 'msg-2');
+        $msg3 = $this->createDlqMessage($channel, deliveryTag: 3, messageId: 'msg-3');
 
         $this->setupBasicGet($channel, [$msg1, $msg2, $msg3]);
 
@@ -376,7 +376,7 @@ final class ReplayerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1', false, true);
+            ->with(1, false, true);
 
         $channel->expects(self::never())
             ->method('basic_ack');
@@ -394,9 +394,9 @@ final class ReplayerTest extends TestCase
     {
         [$replayer, $channel] = $this->createReplayer();
 
-        $msg1 = $this->createDlqMessage($channel, deliveryTag: 'tag-1', messageId: 'msg-1');
-        $msg2 = $this->createDlqMessage($channel, deliveryTag: 'tag-2', messageId: 'msg-2');
-        $msg3 = $this->createDlqMessage($channel, deliveryTag: 'tag-3', messageId: 'msg-3');
+        $msg1 = $this->createDlqMessage($channel, deliveryTag: 1, messageId: 'msg-1');
+        $msg2 = $this->createDlqMessage($channel, deliveryTag: 2, messageId: 'msg-2');
+        $msg3 = $this->createDlqMessage($channel, deliveryTag: 3, messageId: 'msg-3');
 
         $this->setupBasicGet($channel, [$msg1, $msg2, $msg3]);
 

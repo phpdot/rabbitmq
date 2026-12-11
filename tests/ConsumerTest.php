@@ -68,7 +68,7 @@ final class ConsumerTest extends TestCase
         $refChannel = $ref->getProperty('channel');
         $refChannel->setValue($connection, $channel);
 
-        $streamConn = $this->createStub(AMQPStreamConnection::class);
+        $streamConn = self::createStub(AMQPStreamConnection::class);
         $streamConn->method('isConnected')->willReturn(true);
 
         $refConn = $ref->getProperty('connection');
@@ -86,7 +86,7 @@ final class ConsumerTest extends TestCase
         AMQPChannel&\PHPUnit\Framework\MockObject\MockObject $channel,
         string $body = 'test body',
         array $properties = [],
-        string $deliveryTag = 'tag-1',
+        int $deliveryTag = 1,
     ): AMQPMessage {
         if (!isset($properties['message_id'])) {
             $properties['message_id'] = 'test-msg-id';
@@ -176,7 +176,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         $consumer->execute(static fn(Message $msg): TaskStatus => TaskStatus::SUCCESS);
     }
@@ -191,7 +191,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1', false, false);
+            ->with(1, false, false);
 
         $consumer->execute(static fn(Message $msg): TaskStatus => TaskStatus::RETRY);
     }
@@ -216,7 +216,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::once())
             ->method('basic_publish');
@@ -244,7 +244,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         /** @var AMQPMessage|null $deadMsg */
         $deadMsg = null;
@@ -288,7 +288,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         /** @var string|null $receivedBody */
         $receivedBody = null;
@@ -349,7 +349,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1', false, false);
+            ->with(1, false, false);
 
         /** @var int|null $receivedRetryCount */
         $receivedRetryCount = null;
@@ -387,7 +387,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         /** @var string|null $receivedReason */
         $receivedReason = null;
@@ -435,7 +435,7 @@ final class ConsumerTest extends TestCase
         // Should ack (dead letter path), not nack (retry path)
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::never())
             ->method('basic_nack');
@@ -533,7 +533,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::never())
             ->method('basic_publish');
@@ -551,7 +551,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1');
+            ->with(1);
 
         $channel->expects(self::never())
             ->method('basic_publish');
@@ -586,7 +586,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_nack')
-            ->with('tag-1', false, false);
+            ->with(1, false, false);
 
         /** @var int|null $receivedRetryCount */
         $receivedRetryCount = null;
@@ -611,7 +611,7 @@ final class ConsumerTest extends TestCase
 
         $channel->expects(self::once())
             ->method('basic_ack')
-            ->with('tag-1');
+            ->with(1);
 
         /** @var string|null $receivedBody */
         $receivedBody = null;
@@ -646,13 +646,13 @@ final class ConsumerTest extends TestCase
 
         $channel->method('wait')
             ->willReturnCallback(function () use (&$handler): void {
-                if ($handler !== null) {
+                if (is_callable($handler)) {
                     $corruptMsg = new AMQPMessage('not-valid-base64-gzip-data', [
                         'content_encoding' => 'gzip',
                         'message_id' => 'corrupt-msg',
                     ]);
                     $corruptMsg->setChannel($this->createMockChannel());
-                    $corruptMsg->setDeliveryInfo('tag-corrupt', false, 'test-exchange', 'test.key');
+                    $corruptMsg->setDeliveryInfo(1, false, 'test-exchange', 'test.key');
                     $handler($corruptMsg);
                     $handler = null;
                 }
@@ -695,7 +695,7 @@ final class ConsumerTest extends TestCase
         $reflection = new ReflectionClass($connection);
 
         $connProp = $reflection->getProperty('connection');
-        $mockConn = $this->createStub(AMQPStreamConnection::class);
+        $mockConn = self::createStub(AMQPStreamConnection::class);
         $mockConn->method('isConnected')->willReturn(true);
         $connProp->setValue($connection, $mockConn);
 
@@ -725,7 +725,7 @@ final class ConsumerTest extends TestCase
 
     private function createMockChannel(): AMQPChannel
     {
-        $stub = $this->createStub(AMQPChannel::class);
+        $stub = self::createStub(AMQPChannel::class);
         $stub->method('basic_ack')->willReturn(null);
 
         return $stub;

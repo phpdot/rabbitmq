@@ -49,7 +49,7 @@ final class TopologyManagerTest extends TestCase
 
         // We need a channel double, but since the exception is thrown before any channel call,
         // we can use a minimal stub
-        $channel = $this->createStub(\PhpAmqpLib\Channel\AMQPChannel::class);
+        $channel = self::createStub(\PhpAmqpLib\Channel\AMQPChannel::class);
         $manager->prepareForPublish('not-configured', $channel);
     }
 
@@ -64,7 +64,7 @@ final class TopologyManagerTest extends TestCase
         $this->expectException(ConsumeException::class);
         $this->expectExceptionMessageMatches('/not-configured/');
 
-        $channel = $this->createStub(\PhpAmqpLib\Channel\AMQPChannel::class);
+        $channel = self::createStub(\PhpAmqpLib\Channel\AMQPChannel::class);
         $manager->prepareForConsume('not-configured', $channel);
     }
 

@@ -71,7 +71,6 @@ final class MessageTest extends TestCase
 
         $headers = $message->headers();
 
-        self::assertIsArray($headers);
         self::assertSame('bar', $headers['foo']);
     }
 
