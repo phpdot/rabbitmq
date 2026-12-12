@@ -141,4 +141,24 @@ final class RabbitMQConfigTest extends TestCase
         self::assertSame([], $config->exchanges);
         self::assertSame([], $config->queues);
     }
+
+    #[Test]
+    public function theEventTopologyIsAddedBesideTheApplicationsOwn(): void
+    {
+        $config = new RabbitMQConfig(exchanges: ['tasks' => ['type' => 'topic']], queues: ['tasks.run' => []], eventExchange: 'shop.events', eventQueue: 'shop.events.work');
+        $with = $config->withEvents();
+
+        self::assertSame(['tasks', 'shop.events'], array_keys($with->exchanges));
+        self::assertSame(['tasks.run', 'shop.events.work'], array_keys($with->queues));
+        self::assertSame([['exchange' => 'shop.events', 'routing_key' => RabbitMQConfig::EVENT_KEY]], $with->queues['shop.events.work']['bindings'] ?? null);
+        self::assertSame(['tasks'], array_keys($config->exchanges), 'the configuration itself is left as it was');
+    }
+
+    #[Test]
+    public function anEventQueueTheApplicationDefinesIsKeptAsItIs(): void
+    {
+        $own = ['durable' => true, 'arguments' => ['x-max-priority' => 3]];
+
+        self::assertSame($own, new RabbitMQConfig(queues: ['events.work' => $own])->withEvents()->queues['events.work'] ?? null);
+    }
 }

@@ -20,6 +20,9 @@ use SensitiveParameter;
 #[Config('rabbitmq')]
 final readonly class RabbitMQConfig
 {
+    /** The routing key that binds the event queue to the event exchange. */
+    public const string EVENT_KEY = 'publication';
+
     /**
      * Creates a new connection configuration.
      *
@@ -33,6 +36,8 @@ final readonly class RabbitMQConfig
      * @param int $retryDelayMs The base delay between retries in milliseconds
      * @param array<string, array<string, mixed>> $exchanges Exchange definitions keyed by name
      * @param array<string, array<string, mixed>> $queues Queue definitions keyed by name
+     * @param string $eventExchange The exchange the ids of background events are published to; applications sharing a virtual host each need their own
+     * @param string $eventQueue The queue the workers of background events consume; applications sharing a virtual host each need their own
      */
     public function __construct(
         public string $host = 'localhost',
@@ -46,5 +51,23 @@ final readonly class RabbitMQConfig
         public int $retryDelayMs = 1000,
         public array $exchanges = [],
         public array $queues = [],
+        public string $eventExchange = 'events',
+        public string $eventQueue = 'events.work',
     ) {}
+
+    /**
+     * The same settings with the exchange and the queue of background events among the
+     * definitions, unless the application defines them itself.
+     */
+    public function withEvents(): self
+    {
+        return clone($this, [
+            'exchanges' => $this->exchanges + [$this->eventExchange => ['type' => 'direct', 'durable' => true]],
+            'queues' => $this->queues + [$this->eventQueue => [
+                'bindings' => [['exchange' => $this->eventExchange, 'routing_key' => self::EVENT_KEY]],
+                'durable' => true,
+                'arguments' => ['x-queue-type' => 'classic', 'x-max-priority' => 10],
+            ]],
+        ]);
+    }
 }

@@ -82,16 +82,33 @@ $result = $conn->replay('tasks.process.dead')
 ### Carrying event publications
 
 `Event\RabbitMqPublicationTransport` implements `PublicationTransportInterface` for
-`phpdot/event-outbox`: it moves a publication's id from the relay to the workers.
+`phpdot/event-outbox`: it moves a publication's id from the relay to the workers. In a phpdot
+application the package's `di.php` binds it, so `events:relay` and `events:work` run once the
+connection in `config/rabbitmq.php` is set. Nothing else is declared: the exchange and the queue,
+durable and with priorities, are made on first use, over a connection the transport keeps to itself.
+
+| `config/rabbitmq.php` | Default | |
+|---|---|---|
+| `eventExchange` | `events` | the exchange the ids are published to |
+| `eventQueue` | `events.work` | the queue the workers consume |
+
+**Applications that share a virtual host each need their own two names**, or one application's worker
+takes, and loses, the other's ids. An exchange or queue of that name you define under `exchanges` or
+`queues` is used as you wrote it; its binding key is `RabbitMQConfig::EVENT_KEY`.
+
+Without a container, the same by hand:
 
 ```php
+use PHPdot\RabbitMQ\Config\RabbitMQConfig;
 use PHPdot\RabbitMQ\Event\RabbitMqPublicationTransport;
+use PHPdot\RabbitMQ\RabbitMQConnection;
 
-new RabbitMqPublicationTransport($connection, $tracer, exchange: 'events', queue: 'events.work', routingKey: 'publication');
+$connection = new RabbitMQConnection($config->withEvents(), $tracer);
+
+new RabbitMqPublicationTransport($connection, $tracer, $config->eventExchange, $config->eventQueue, RabbitMQConfig::EVENT_KEY);
 ```
 
-The message body is the id and nothing else, published with the listener's priority (declare the
-queue with `x-max-priority` for priorities to order delivery). A delivered id is **always
+The message body is the id and nothing else, published with the listener's priority. A delivered id is **always
 acknowledged** once the handler returns, even when it throws: success, retry and failure are
 recorded in the publication store, so this path uses no retry queue and no dead letter.
 
