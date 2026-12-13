@@ -38,6 +38,7 @@ final readonly class RabbitMQConfig
      * @param array<string, array<string, mixed>> $queues Queue definitions keyed by name
      * @param string $eventExchange The exchange the ids of background events are published to; applications sharing a virtual host each need their own
      * @param string $eventQueue The queue the workers of background events consume; applications sharing a virtual host each need their own
+     * @param string $changeQueue The queue the database's row changes arrive on, read by cdc:drain
      */
     public function __construct(
         public string $host = 'localhost',
@@ -53,6 +54,7 @@ final readonly class RabbitMQConfig
         public array $queues = [],
         public string $eventExchange = 'events',
         public string $eventQueue = 'events.work',
+        public string $changeQueue = 'changes',
     ) {}
 
     /**

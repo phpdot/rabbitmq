@@ -120,8 +120,11 @@ drain one change message at a time, in the order the queue holds them.
 ```php
 use PHPdot\RabbitMQ\Cdc\RabbitMqChangeSource;
 
-new RabbitMqChangeSource($connection, $tracer, queue: 'app.changes');
+new RabbitMqChangeSource($connection, $tracer, $config); // reads the queue from changeQueue
 ```
+
+Under phpdot/package it is the bound `ChangeSourceInterface`; the queue it reads is `changeQueue`
+in `config/rabbitmq.php`.
 
 Every delivery is acknowledged once the drain has taken it — a change is never retried. A lost
 connection is logged, waited out and the queue consumed again; the source returns only when the

@@ -42,6 +42,7 @@ final class RabbitMqChangeSourceTest extends TestCase
         $config = new RabbitMQConfig(
             exchanges: ['changes' => ['type' => 'direct']],
             queues: ['app.changes' => ['bindings' => [['exchange' => 'changes', 'routing_key' => 'row']]]],
+            changeQueue: 'app.changes',
         );
 
         $this->channel = $this->createMock(AMQPChannel::class);
@@ -61,7 +62,7 @@ final class RabbitMqChangeSourceTest extends TestCase
         $reflection->getProperty('channel')->setValue($connection, $this->channel);
         $reflection->getProperty('connection')->setValue($connection, $stream);
 
-        $this->source = new RabbitMqChangeSource($connection, new SilentTracer(), 'app.changes', breatheSeconds: 0);
+        $this->source = new RabbitMqChangeSource($connection, new SilentTracer(), $config, breatheSeconds: 0);
     }
 
     #[Test]

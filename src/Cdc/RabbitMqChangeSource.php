@@ -17,26 +17,31 @@ namespace PHPdot\RabbitMQ\Cdc;
 
 use PhpAmqpLib\Exception\AMQPIOException;
 use PhpAmqpLib\Exception\AMQPRuntimeException;
+use PHPdot\Container\Attribute\Binds;
+use PHPdot\Container\Attribute\Scoped;
 use PHPdot\Contracts\Cdc\ChangeSourceInterface;
 use PHPdot\Contracts\Logs\TracerInterface;
+use PHPdot\RabbitMQ\Config\RabbitMQConfig;
 use PHPdot\RabbitMQ\Enum\TaskStatus;
 use PHPdot\RabbitMQ\Exception\ConnectionException;
 use PHPdot\RabbitMQ\Message;
 use PHPdot\RabbitMQ\RabbitMQConnection;
 use Throwable;
 
+#[Scoped]
+#[Binds(ChangeSourceInterface::class)]
 final readonly class RabbitMqChangeSource implements ChangeSourceInterface
 {
     /**
      * @param RabbitMQConnection $connection The broker connection
      * @param TracerInterface $tracer Logs a lost connection and a handler that threw
-     * @param string $queue The queue the changes arrive on
+     * @param RabbitMQConfig $config Names the queue the changes arrive on (changeQueue)
      * @param int $breatheSeconds Seconds to wait before consuming again after the connection was lost
      */
     public function __construct(
         private RabbitMQConnection $connection,
         private TracerInterface $tracer,
-        private string $queue,
+        private RabbitMQConfig $config,
         private int $breatheSeconds = 2,
     ) {}
 
@@ -44,13 +49,13 @@ final readonly class RabbitMqChangeSource implements ChangeSourceInterface
     {
         do {
             try {
-                $this->connection->consume($this->queue)->prefetch(1)->execute(
+                $this->connection->consume($this->config->changeQueue)->prefetch(1)->execute(
                     function (Message $message) use ($handler): TaskStatus {
                         try {
                             $handler($message->body());
                         } catch (Throwable $failure) {
                             $this->tracer->channel('queue')->error('cdc.change_handler_threw', [
-                                'queue' => $this->queue,
+                                'queue' => $this->config->changeQueue,
                                 'exception' => $failure::class,
                                 'message' => $failure->getMessage(),
                             ]);
@@ -63,7 +68,7 @@ final readonly class RabbitMqChangeSource implements ChangeSourceInterface
             } catch (ConnectionException|AMQPRuntimeException|AMQPIOException $failure) {
                 $lost = true;
                 $this->tracer->channel('queue')->warning('cdc.connection_lost', [
-                    'queue' => $this->queue,
+                    'queue' => $this->config->changeQueue,
                     'exception' => $failure::class,
                     'message' => $failure->getMessage(),
                     'again_in_seconds' => $this->breatheSeconds,
