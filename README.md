@@ -83,7 +83,7 @@ $result = $conn->replay('tasks.process.dead')
 
 `Event\RabbitMqPublicationTransport` implements `PublicationTransportInterface` for
 `phpdot/event-outbox`: it moves a publication's id from the relay to the workers. In a phpdot
-application the package's `di.php` binds it, so `events:relay` and `events:work` run once the
+application the package's provider (`RabbitMQDefinitions`) binds it, so `events:relay` and `events:work` run once the
 connection in `config/rabbitmq.php` is set. Nothing else is declared: the exchange and the queue,
 durable and with priorities, are made on first use, over a connection the transport keeps to itself.
 
@@ -138,8 +138,11 @@ them in your console application.
 
 ### Pooling
 
-`RabbitMQConnector` adapts a `RabbitMQConnection` to `phpdot/pool`'s `ConnectorInterface`, so a pool can
-build, health-check, and recycle connections — one per coroutine.
+In a phpdot application RabbitMQ is NOT pooled: nothing inside a request talks to it (the outbox writes to the
+database and the relay publishes), and AMQP wants one long-lived connection per process with its channels inside.
+`RabbitMQConnection` is `#[Scoped]`: each long-running command (the relay, the worker, the CDC drain) holds its
+own. `RabbitMQConnector` adapts a connection to `phpdot/pool`'s `ConnectorInterface` for a project that one day
+publishes from requests; nothing wires it.
 
 ## Architecture
 

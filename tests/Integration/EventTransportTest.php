@@ -12,14 +12,17 @@ declare(strict_types=1);
 namespace PHPdot\RabbitMQ\Tests\Integration;
 
 use PhpAmqpLib\Exception\AMQPBasicCancelException;
+use PHPdot\Config\Configuration;
 use PHPdot\Container\ContainerBuilder;
 use PHPdot\Container\Scope;
 use PHPdot\Container\ScopedContainer;
 use PHPdot\Contracts\Event\PublicationTransportInterface;
 use PHPdot\Contracts\Logs\TracerInterface;
+use PHPdot\Package\PackageManager;
 use PHPdot\RabbitMQ\Config\RabbitMQConfig;
 use PHPdot\RabbitMQ\Exception\ConnectionException;
 use PHPdot\RabbitMQ\RabbitMQConnection;
+use PHPdot\RabbitMQ\RabbitMQDefinitions;
 use PHPdot\RabbitMQ\Tests\Support\SilentTracer;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -95,8 +98,25 @@ final class EventTransportTest extends TestCase
     {
         return new ContainerBuilder()
             ->addDefinitions([RabbitMQConfig::class => $this->config, TracerInterface::class => new SilentTracer()])
-            ->addDefinitionsFromFile(dirname(__DIR__, 2) . '/di.php')
+            ->addDefinitions(self::definitions())
             ->build();
+    }
+
+    /**
+     * The package's provider, read from an empty project.
+     *
+     * @return array<string, mixed>
+     */
+    private static function definitions(): array
+    {
+        $dir = sys_get_temp_dir() . '/phpdot_rabbitmq_definitions_' . uniqid();
+        mkdir($dir);
+
+        try {
+            return RabbitMQDefinitions::definitions(new Configuration($dir), new PackageManager($dir)->loadedManifest());
+        } finally {
+            rmdir($dir);
+        }
     }
 
     private function transport(): PublicationTransportInterface

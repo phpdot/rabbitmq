@@ -16,12 +16,14 @@ namespace PHPdot\RabbitMQ;
 
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
+use PHPdot\Container\Attribute\Scoped;
 use PHPdot\Contracts\Logs\TracerInterface;
 use PHPdot\RabbitMQ\Config\RabbitMQConfig;
 use PHPdot\RabbitMQ\Exception\ConnectionException;
 use PHPdot\RabbitMQ\Topology\TopologyManager;
 use Throwable;
 
+#[Scoped]
 final class RabbitMQConnection
 {
     private null|AMQPStreamConnection $connection = null;
