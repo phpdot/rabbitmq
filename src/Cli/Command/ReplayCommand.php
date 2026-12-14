@@ -60,7 +60,7 @@ final class ReplayCommand extends Command
         $limit = max(1, is_numeric($limitOpt) ? (int) $limitOpt : 10);
         $dryRun = (bool) $input->getOption('dry-run');
 
-        $connection = new RabbitMQConnection($this->config, $this->tracer);
+        $connection = new RabbitMQConnection($this->config->withEvents(), $this->tracer);
         try {
             $connection->connect();
         } catch (Throwable $e) {
@@ -69,7 +69,7 @@ final class ReplayCommand extends Command
             return Command::FAILURE;
         }
 
-        $topology = new TopologyManager($this->config, $this->tracer);
+        $topology = new TopologyManager($this->config->withEvents(), $this->tracer);
         $replayer = (new Replayer($queue, $connection, $topology, $this->tracer))->limit($limit);
 
         $output->writeln('');

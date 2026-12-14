@@ -54,4 +54,16 @@ final class PublishException extends RabbitMQException
     {
         return new self('Failed to compress message body.');
     }
+
+    /**
+     * A background listener that asks to wait before it runs, which the broker path does not give.
+     *
+     * @param string $listener
+     *
+     * @return self
+     */
+    public static function cannotDelay(string $listener): self
+    {
+        return new self("The listener {$listener} asks for a delay, which only phpdot/event-outbox gives.");
+    }
 }

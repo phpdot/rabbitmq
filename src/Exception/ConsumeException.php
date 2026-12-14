@@ -62,4 +62,16 @@ final class ConsumeException extends RabbitMQException
     {
         return new self('Failed to decompress message body.');
     }
+
+    /**
+     * A message on the event queue that is not a background listener run this application may run.
+     *
+     * @param string $reason
+     *
+     * @return self
+     */
+    public static function refusedRun(string $reason): self
+    {
+        return new self("The background listener run was refused: {$reason}.");
+    }
 }

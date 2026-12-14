@@ -145,12 +145,14 @@ final class RabbitMQConfigTest extends TestCase
     #[Test]
     public function theEventTopologyIsAddedBesideTheApplicationsOwn(): void
     {
-        $config = new RabbitMQConfig(exchanges: ['tasks' => ['type' => 'topic']], queues: ['tasks.run' => []], eventExchange: 'shop.events', eventQueue: 'shop.events.work');
+        $config = new RabbitMQConfig(exchanges: ['tasks' => ['type' => 'topic']], queues: ['tasks.run' => []], eventExchange: 'shop.events', eventQueue: 'shop.events.work', eventDeadQueue: 'shop.events.dead');
         $with = $config->withEvents();
 
         self::assertSame(['tasks', 'shop.events'], array_keys($with->exchanges));
-        self::assertSame(['tasks.run', 'shop.events.work'], array_keys($with->queues));
+        self::assertSame(['tasks.run', 'shop.events.work', 'shop.events.dead'], array_keys($with->queues));
         self::assertSame([['exchange' => 'shop.events', 'routing_key' => RabbitMQConfig::EVENT_KEY]], $with->queues['shop.events.work']['bindings'] ?? null);
+        self::assertSame(['exchange' => 'shop.events', 'routing_key' => RabbitMQConfig::DEAD_KEY], $with->queues['shop.events.work']['dead'] ?? null, 'a failed run goes to the dead-letter queue');
+        self::assertSame([['exchange' => 'shop.events', 'routing_key' => RabbitMQConfig::DEAD_KEY]], $with->queues['shop.events.dead']['bindings'] ?? null);
         self::assertSame(['tasks'], array_keys($config->exchanges), 'the configuration itself is left as it was');
     }
 

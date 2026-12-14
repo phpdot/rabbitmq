@@ -55,7 +55,7 @@ final class PeekCommand extends Command
         $limitOpt = $input->getOption('limit');
         $limit = max(1, is_numeric($limitOpt) ? (int) $limitOpt : 5);
 
-        $connection = new RabbitMQConnection($this->config, $this->tracer);
+        $connection = new RabbitMQConnection($this->config->withEvents(), $this->tracer);
         try {
             $connection->connect();
         } catch (Throwable $e) {

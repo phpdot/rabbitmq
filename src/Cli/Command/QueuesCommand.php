@@ -55,7 +55,7 @@ final class QueuesCommand extends Command
 
         $filterStr = is_string($filter) && $filter !== '' ? $filter : null;
 
-        $connection = new RabbitMQConnection($this->config, $this->tracer);
+        $connection = new RabbitMQConnection($this->config->withEvents(), $this->tracer);
 
         try {
             $connection->connect();
@@ -77,7 +77,7 @@ final class QueuesCommand extends Command
             $totalConsumers = 0;
             $count = 0;
 
-            foreach (array_keys($this->config->queues) as $name) {
+            foreach (array_keys($this->config->withEvents()->queues) as $name) {
                 if ($filterStr !== null && !str_contains($name, $filterStr)) {
                     continue;
                 }

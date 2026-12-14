@@ -57,7 +57,7 @@ final class DlqAnalyzeCommand extends Command
         $limitOpt = $input->getOption('limit');
         $limit = max(1, is_numeric($limitOpt) ? (int) $limitOpt : 500);
 
-        $connection = new RabbitMQConnection($this->config, $this->tracer);
+        $connection = new RabbitMQConnection($this->config->withEvents(), $this->tracer);
         try {
             $connection->connect();
         } catch (Throwable $e) {

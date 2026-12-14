@@ -418,6 +418,11 @@ final class Consumer
                 $properties['message_id'] = $message->messageId();
             }
 
+            $priority = $amqpMsg->has('priority') ? $amqpMsg->get('priority') : null;
+            if (is_int($priority)) {
+                $properties['priority'] = $priority;
+            }
+
             $deadMessage = new AMQPMessage($amqpMsg->getBody(), $properties);
             $channel->basic_publish($deadMessage, $dlxExchange, $dlxRoutingKey !== '' ? $dlxRoutingKey : $this->queue);
         } catch (Throwable $publishFailure) {

@@ -53,7 +53,7 @@ final class TopologyDeclareCommand extends Command
         $dryRun = (bool) $input->getOption('dry-run');
         $force  = (bool) $input->getOption('force');
 
-        $connection = new RabbitMQConnection($this->config, $this->tracer);
+        $connection = new RabbitMQConnection($this->config->withEvents(), $this->tracer);
         try {
             $connection->connect();
         } catch (Throwable $e) {
@@ -75,7 +75,7 @@ final class TopologyDeclareCommand extends Command
         $blocked = 0;
 
         $output->writeln('<info>Exchanges:</info>');
-        foreach ($this->config->exchanges as $name => $cfg) {
+        foreach ($this->config->withEvents()->exchanges as $name => $cfg) {
             $type = is_string($cfg['type'] ?? null) ? $cfg['type'] : 'direct';
             $durable = (bool) ($cfg['durable'] ?? true);
             $autoDelete = (bool) ($cfg['auto_delete'] ?? false);
@@ -109,7 +109,7 @@ final class TopologyDeclareCommand extends Command
         $output->writeln('');
 
         $output->writeln('<info>Queues:</info>');
-        foreach ($this->config->queues as $name => $cfg) {
+        foreach ($this->config->withEvents()->queues as $name => $cfg) {
             $durable = (bool) ($cfg['durable'] ?? true);
             $argsRaw = $cfg['arguments'] ?? null;
             /**

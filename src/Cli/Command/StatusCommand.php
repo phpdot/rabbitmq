@@ -48,7 +48,7 @@ final class StatusCommand extends Command
         $output->writeln(sprintf('  Vhost          %s', $this->config->vhost));
         $output->writeln(sprintf('  User           %s', $this->config->username));
 
-        $connection = new RabbitMQConnection($this->config, $this->tracer);
+        $connection = new RabbitMQConnection($this->config->withEvents(), $this->tracer);
         $start = microtime(true);
 
         try {
@@ -69,7 +69,7 @@ final class StatusCommand extends Command
         $missing = 0;
         $channel = $connection->getChannel();
 
-        foreach ($this->config->exchanges as $name => $cfg) {
+        foreach ($this->config->withEvents()->exchanges as $name => $cfg) {
             $cfgType = $cfg['type'] ?? null;
             $type = is_string($cfgType) ? $cfgType : 'direct';
             $durable = (bool) ($cfg['durable'] ?? true) ? 'durable' : 'transient';
@@ -85,7 +85,7 @@ final class StatusCommand extends Command
             }
         }
 
-        foreach ($this->config->queues as $name => $cfg) {
+        foreach ($this->config->withEvents()->queues as $name => $cfg) {
             $durable = (bool) ($cfg['durable'] ?? true) ? 'durable' : 'transient';
             try {
                 $channel->queue_declare($name, true);

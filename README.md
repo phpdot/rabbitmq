@@ -22,6 +22,7 @@ message replay, a set of Symfony Console commands for operating queues, and a co
 | `phpdot/console` | `^0.7` |
 | `php-amqplib/php-amqplib` | `^3.0` |
 | `phpdot/contracts` | `^0.7` |
+| `phpdot/event` | `^0.7` |
 | `symfony/console` | `^8.0` |
 
 php-amqplib brings `ext-sockets` and `ext-mbstring`. `phpdot/container` is a dev-only suggestion — the
@@ -79,7 +80,33 @@ $result = $conn->replay('tasks.process.dead')
     ->execute();
 ```
 
-### Carrying event publications
+### Background events, straight to the broker
+
+Without `phpdot/event-outbox` installed, the package's provider binds `Event\AfterCommitPublisher` as
+`phpdot/event`'s `PublicationRecorderInterface`. An event's async listener runs are **held until the caller's
+transaction commits** (through `AfterCommitInterface`, the database connection's), then published; a rollback
+drops them; with no transaction open they are published at once. Nothing is written to the database.
+
+Each message carries the whole run: `{event_id, event_type, listener, payload}` (`Event\EventMessage`), with the
+listener's priority. `events:consume` runs them (`Event\EventConsumer`): only a listener registered as async for
+that event is ever run, as the event's actor and under its trace when those contracts are bound.
+
+| What fails | What happens |
+|---|---|
+| the listener throws, or the message is not a run it may run | the message goes to the dead-letter queue (`eventDeadQueue`) at once, the failure's words as `x-failed-reason` and its priority kept; see it with `rabbitmq:peek`, run it again with `rabbitmq:replay` (every operator command reads the event queues too) |
+| the broker refuses the publish after the commit | logged (`event.publish_failed`) and the run is lost: the commit is kept |
+| a listener asks for `delay` | refused at dispatch: delays are the outbox's |
+
+This path is for work whose loss is acceptable (a notification, a mail, a live update). Work that must never be lost
+installs `phpdot/event-outbox`, whose store then records the runs in the caller's transaction instead.
+
+| `config/rabbitmq.php` | Default | |
+|---|---|---|
+| `eventExchange` | `events` | the exchange the runs (or, with the outbox, the ids) are published to |
+| `eventQueue` | `events.work` | the queue the workers consume |
+| `eventDeadQueue` | `events.dead` | where a failed run waits |
+
+### Carrying event publications (with the outbox)
 
 `Event\RabbitMqPublicationTransport` implements `PublicationTransportInterface` for
 `phpdot/event-outbox`: it moves a publication's id from the relay to the workers. In a phpdot
@@ -87,12 +114,7 @@ application the package's provider (`RabbitMQDefinitions`) binds it, so `events:
 connection in `config/rabbitmq.php` is set. Nothing else is declared: the exchange and the queue,
 durable and with priorities, are made on first use, over a connection the transport keeps to itself.
 
-| `config/rabbitmq.php` | Default | |
-|---|---|---|
-| `eventExchange` | `events` | the exchange the ids are published to |
-| `eventQueue` | `events.work` | the queue the workers consume |
-
-**Applications that share a virtual host each need their own two names**, or one application's worker
+**Applications that share a virtual host each need their own names**, or one application's worker
 takes, and loses, the other's ids. An exchange or queue of that name you define under `exchanges` or
 `queues` is used as you wrote it; its binding key is `RabbitMQConfig::EVENT_KEY`.
 
@@ -133,15 +155,18 @@ broker ends the consume.
 ### CLI commands
 
 The package ships Symfony Console commands for operating queues — `rabbitmq:status`, `rabbitmq:queues`,
-`rabbitmq:topology:declare`, `rabbitmq:peek`, `rabbitmq:replay`, and `rabbitmq:dlq:analyze`. Register
-them in your console application.
+`rabbitmq:topology:declare`, `rabbitmq:peek`, `rabbitmq:replay`, and `rabbitmq:dlq:analyze` — and
+`events:consume`, the worker of background events sent straight to the broker. Register them in your console
+application.
 
 ### Pooling
 
-In a phpdot application RabbitMQ is NOT pooled: nothing inside a request talks to it (the outbox writes to the
-database and the relay publishes), and AMQP wants one long-lived connection per process with its channels inside.
-`RabbitMQConnection` is `#[Scoped]`: each long-running command (the relay, the worker, the CDC drain) holds its
-own. `RabbitMQConnector` adapts a connection to `phpdot/pool`'s `ConnectorInterface` for a project that one day
+In a phpdot application RabbitMQ is NOT pooled: AMQP wants one long-lived connection per process with its channels
+inside. `RabbitMQConnection` is `#[Scoped]`: each long-running command (the relay, the worker, the CDC drain) holds
+its own. Without the outbox, a request that commits background events opens a connection of its own when it first
+sends one, and it closes with the request's scope. The send happens inside the commit, before the response: with
+the broker down, that request waits for the connection's timeout and retries (`timeoutMs`, `maxRetries`) before the
+run is logged as lost. `RabbitMQConnector` adapts a connection to `phpdot/pool`'s `ConnectorInterface` for a project that one day
 publishes from requests; nothing wires it.
 
 ## Architecture
@@ -156,7 +181,7 @@ graph TD
     CONNECTOR["RabbitMQConnector<br/><br/>Contracts Pool ConnectorInterface"]
     CONN["RabbitMQConnection<br/><br/>topology, resilient reconnect,<br/>channel lifecycle"]
     OPS["Publisher / Consumer<br/>TopologyManager / Replayer<br/><br/>publish, consume, retry + DLQ, replay"]
-    CLI["Cli\\Command\\*<br/><br/>Symfony Console: status, queues,<br/>peek, replay, dlq:analyze"]
+    CLI["Cli\\Command\\*<br/><br/>Symfony Console: status, queues,<br/>peek, replay, dlq:analyze, events:consume"]
     AMQP["php-amqplib<br/><br/>AMQPStreamConnection + channel"]
 
     APP --> CONNECTOR
