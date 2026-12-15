@@ -12,12 +12,17 @@ declare(strict_types=1);
 
 namespace PHPdot\RabbitMQ\Tests\Integration;
 
+use PhpAmqpLib\Connection\AbstractConnection;
 use PhpAmqpLib\Exception\AMQPBasicCancelException;
 use PhpAmqpLib\Message\AMQPMessage;
+use PhpAmqpLib\Wire\IO\StreamIO;
 use PHPdot\Config\Configuration;
 use PHPdot\Container\ContainerBuilder;
 use PHPdot\Container\Scope;
 use PHPdot\Container\ScopedContainer;
+
+use function PHPdot\Container\singleton;
+
 use PHPdot\Contracts\Event\Envelope;
 use PHPdot\Contracts\Event\Publication;
 use PHPdot\Contracts\Event\PublicationRecorderInterface;
@@ -25,15 +30,18 @@ use PHPdot\Contracts\Logs\TracerInterface;
 use PHPdot\Event\EventSerializer;
 use PHPdot\Event\ListenerProvider;
 use PHPdot\Package\PackageManager;
+use PHPdot\Pool\PoolRegistry;
 use PHPdot\RabbitMQ\Config\RabbitMQConfig;
 use PHPdot\RabbitMQ\Enum\ReplayAction;
 use PHPdot\RabbitMQ\Enum\TaskStatus;
 use PHPdot\RabbitMQ\Event\AfterCommitPublisher;
 use PHPdot\RabbitMQ\Event\EventConsumer;
 use PHPdot\RabbitMQ\Event\EventSenderInterface;
+use PHPdot\RabbitMQ\Event\RabbitMqEventSender;
 use PHPdot\RabbitMQ\Exception\ConnectionException;
 use PHPdot\RabbitMQ\Message;
 use PHPdot\RabbitMQ\RabbitMQConnection;
+use PHPdot\RabbitMQ\RabbitMQConnector;
 use PHPdot\RabbitMQ\RabbitMQDefinitions;
 use PHPdot\RabbitMQ\Replayer;
 use PHPdot\RabbitMQ\Tests\Support\CountingListener;
@@ -45,6 +53,8 @@ use PHPdot\RabbitMQ\Topology\TopologyManager;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Container\ContainerInterface;
+use ReflectionProperty;
 use RuntimeException;
 
 #[Group('integration')]
@@ -129,6 +139,35 @@ final class AfterCommitEventsTest extends TestCase
     }
 
     #[Test]
+    public function aPooledConnectionTheBrokerDroppedIsDialledAgainAndTheRunIsNotLost(): void
+    {
+        $container = $this->container(false);
+        $sender = $container->get(EventSenderInterface::class);
+        self::assertInstanceOf(EventSenderInterface::class, $sender);
+        $first = new OrderPlaced(new Envelope('event-3', '2026-12-15T10:00:00Z', null, null, ''), 'o-3');
+        $second = new OrderPlaced(new Envelope('event-4', '2026-12-15T10:00:00Z', null, null, ''), 'o-4');
+        $sender->send($this->listenerRun($first));
+
+        $pooled = $container->get(RabbitMqEventSender::CONNECTION);
+        self::assertInstanceOf(RabbitMQConnection::class, $pooled);
+        $amqp = new ReflectionProperty($pooled, 'connection')->getValue($pooled);
+        self::assertInstanceOf(AbstractConnection::class, $amqp);
+        $io = $amqp->getIO();
+        self::assertInstanceOf(StreamIO::class, $io);
+        $socket = $io->getSocket();
+        self::assertIsResource($socket);
+        $this->brokerCloses($socket);
+        self::assertFalse(new RabbitMQConnector(new SilentTracer(), $this->config)->isAlive($pooled), 'the pool discards it too');
+
+        $started = microtime(true);
+        $sender->send($this->listenerRun($second));
+
+        self::assertLessThan(1.0, microtime(true) - $started);
+        self::assertSame([[TaskStatus::SUCCESS], [TaskStatus::SUCCESS]], [$this->consumeOne(), $this->consumeOne()]);
+        self::assertEquals([$first, $second], $this->listener->heard);
+    }
+
+    #[Test]
     public function withoutTheOutboxTheDispatcherPublishesAfterCommitAndWithItTheOutboxRecords(): void
     {
         $container = $this->container(false);
@@ -136,6 +175,17 @@ final class AfterCommitEventsTest extends TestCase
         self::assertInstanceOf(AfterCommitPublisher::class, $container->get(PublicationRecorderInterface::class));
         self::assertSame(Scope::SCOPED, $container->scope(PublicationRecorderInterface::class), 'it waits for the scope\'s own connection');
         self::assertFalse($this->container(true)->has(PublicationRecorderInterface::class));
+    }
+
+    /**
+     * The broker closes the connection, as it does when it restarts: a frame it cannot read makes it hang up.
+     *
+     * @param resource $socket
+     */
+    private function brokerCloses($socket): void
+    {
+        fwrite($socket, "\x08not a frame\xCE");
+        usleep(300000);
     }
 
     /**
@@ -147,7 +197,7 @@ final class AfterCommitEventsTest extends TestCase
         $statuses = [];
 
         try {
-            $this->broker->consume($this->config->eventQueue)->execute(function (Message $message) use ($consumer, &$statuses): TaskStatus {
+            $this->broker->consume($this->config->eventQueue)->prefetch(1)->execute(function (Message $message) use ($consumer, &$statuses): TaskStatus {
                 $channel = $this->broker->getChannel();
 
                 foreach (array_keys($channel->callbacks) as $tag) {
@@ -193,16 +243,19 @@ final class AfterCommitEventsTest extends TestCase
         mkdir($dir);
 
         try {
-            $definitions = RabbitMQDefinitions::definitions(new Configuration($dir), new PackageManager($dir)->loadedManifest());
+            $configuration = new Configuration($dir);
+            $definitions = RabbitMQDefinitions::definitions($configuration, new PackageManager($dir)->loadedManifest());
         } finally {
             rmdir($dir);
         }
 
-        unset($definitions[PublicationRecorderInterface::class]);
-
         return new ContainerBuilder()
-            ->addDefinitions([RabbitMQConfig::class => $this->config, TracerInterface::class => new SilentTracer()])
-            ->addDefinitions(RabbitMQDefinitions::recorder($outboxInstalled) + $definitions)
+            ->addDefinitions([
+                RabbitMQConfig::class => $this->config,
+                TracerInterface::class => new SilentTracer(),
+                PoolRegistry::class => singleton(static fn(ContainerInterface $c): PoolRegistry => new PoolRegistry($configuration, $c)),
+            ])
+            ->addDefinitions(($outboxInstalled ? [] : RabbitMQDefinitions::publisher($this->config)) + $definitions)
             ->build();
     }
 

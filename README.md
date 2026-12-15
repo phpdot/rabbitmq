@@ -23,6 +23,7 @@ message replay, a set of Symfony Console commands for operating queues, and a co
 | `php-amqplib/php-amqplib` | `^3.0` |
 | `phpdot/contracts` | `^0.7` |
 | `phpdot/event` | `^0.7` |
+| `phpdot/pool` | `^0.7`, when publishing after commit (event-outbox not installed) |
 | `symfony/console` | `^8.0` |
 
 php-amqplib brings `ext-sockets` and `ext-mbstring`. `phpdot/container` is a dev-only suggestion — the
@@ -105,6 +106,8 @@ installs `phpdot/event-outbox`, whose store then records the runs in the caller'
 | `eventExchange` | `events` | the exchange the runs (or, with the outbox, the ids) are published to |
 | `eventQueue` | `events.work` | the queue the workers consume |
 | `eventDeadQueue` | `events.dead` | where a failed run waits |
+| `publishTimeoutMs` | `1000` | the longest publishing after a commit waits for the broker |
+| `publishPool` | `[]` | the publisher's pool sizing, the keys of `config/pool.php` (`minConnections` 0 and `borrowTimeout` of one publish unless set) |
 
 ### Carrying event publications (with the outbox)
 
@@ -161,13 +164,21 @@ application.
 
 ### Pooling
 
-In a phpdot application RabbitMQ is NOT pooled: AMQP wants one long-lived connection per process with its channels
-inside. `RabbitMQConnection` is `#[Scoped]`: each long-running command (the relay, the worker, the CDC drain) holds
-its own. Without the outbox, a request that commits background events opens a connection of its own when it first
-sends one, and it closes with the request's scope. The send happens inside the commit, before the response: with
-the broker down, that request waits for the connection's timeout and retries (`timeoutMs`, `maxRetries`) before the
-run is logged as lost. `RabbitMQConnector` adapts a connection to `phpdot/pool`'s `ConnectorInterface` for a project that one day
-publishes from requests; nothing wires it.
+Consumers are NOT pooled: AMQP wants one long-lived connection per process with its channels inside, and a
+consumer's prefetch and tags belong to its connection. `RabbitMQConnection` is `#[Scoped]`: each long-running
+command (the worker, the relay, the CDC drain) holds its own.
+
+The publisher after commit is pooled, as database and Redis connections are: it runs inside requests. Its
+connection is the container entry `rabbitmq.publish`, `pooled()` through `RabbitMQConnector`; a request borrows it
+when it sends its first run and hands it back when its scope ends. phpdot/pool is then required: without it the
+boot stops. A pooled connection the broker hung up on (it restarted) is seen before a run is written to it (its
+socket has something to read while it expects nothing) and dialled again, by the sender and by the pool's liveness
+check, so a restart of the broker loses no run.
+
+With the broker down, a request waits for it once, at most `publishTimeoutMs` (one dial or one write, never
+retried), then logs `event.publish_failed` and drops the run; for the next five seconds every run is dropped without
+trying. The pool opens nothing ahead (`minConnections` 0) and a borrow waits no longer than a publish, unless
+`publishPool` says otherwise.
 
 ## Architecture
 

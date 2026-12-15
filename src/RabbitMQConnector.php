@@ -54,7 +54,8 @@ final class RabbitMQConnector implements ConnectorInterface
     }
 
     /**
-     * Report whether the AMQP socket is still alive. Never throws.
+     * Report whether the AMQP socket is still alive and the broker has not hung up on it (a pooled connection only
+     * publishes, so it expects nothing while idle). Never throws.
      */
     public function isAlive(object $connection): bool
     {
@@ -63,7 +64,7 @@ final class RabbitMQConnector implements ConnectorInterface
         }
 
         try {
-            return $connection->isConnected();
+            return $connection->isConnected() && !$connection->hungUp();
         } catch (Throwable) {
             return false;
         }

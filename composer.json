@@ -31,12 +31,14 @@
         "phpdot/config": "^0.7",
         "phpdot/container": "^0.7",
         "phpdot/package": "^0.7",
+        "phpdot/pool": "^0.7",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^13.0"
     },
     "suggest": {
-        "phpdot/container": "Autowires the container-attribute services and #[Config] DTOs declared in src (the attributes stay inert until reflected, so standalone consumers don't need it installed)."
+        "phpdot/container": "Autowires the container-attribute services and #[Config] DTOs declared in src (the attributes stay inert until reflected, so standalone consumers don't need it installed).",
+        "phpdot/pool": "Lends the publisher after commit its connections inside requests (required by the definitions provider when phpdot/event-outbox is not installed: without it the boot stops)."
     },
     "autoload": {
         "psr-4": {

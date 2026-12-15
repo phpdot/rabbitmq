@@ -24,8 +24,12 @@ final class RecordingSender implements EventSenderInterface
 
     public bool $down = false;
 
+    public int $tries = 0;
+
     public function send(Publication $publication): void
     {
+        $this->tries++;
+
         if ($this->down) {
             throw new RuntimeException('The broker is down.');
         }

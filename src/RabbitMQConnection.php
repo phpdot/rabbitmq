@@ -16,6 +16,7 @@ namespace PHPdot\RabbitMQ;
 
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
+use PhpAmqpLib\Wire\IO\StreamIO;
 use PHPdot\Container\Attribute\Scoped;
 use PHPdot\Contracts\Logs\TracerInterface;
 use PHPdot\RabbitMQ\Config\RabbitMQConfig;
@@ -68,6 +69,7 @@ final class RabbitMQConnection
                 'AMQPLAIN',
                 null,
                 'en_US',
+                $this->config->timeoutMs / 1000,
                 $this->config->timeoutMs / 1000,
             );
 
@@ -175,6 +177,31 @@ final class RabbitMQConnection
      *
      * @return bool
      */
+    /**
+     * Whether the broker hung up on a connection that expects nothing while idle (a publisher's): its socket has
+     * something to read, the end of the stream or a close, so the next write would be lost or refused. Never true for
+     * a connection that was not opened. Asks the socket without waiting; a consumer's connection must not be asked.
+     */
+    public function hungUp(): bool
+    {
+        if ($this->connection === null) {
+            return false;
+        }
+
+        $io = $this->connection->getIO();
+        $socket = $io instanceof StreamIO ? $io->getSocket() : null;
+
+        if (!is_resource($socket)) {
+            return true;
+        }
+
+        $read = [$socket];
+        $write = null;
+        $except = null;
+
+        return @stream_select($read, $write, $except, 0) !== 0;
+    }
+
     public function isConnected(): bool
     {
         if (!$this->connected || $this->connection === null) {

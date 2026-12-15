@@ -22,6 +22,10 @@ use PHPdot\Contracts\Logs\TracerInterface;
 use PHPdot\Contracts\Package\Definitions;
 use PHPdot\Contracts\Package\DefinitionsProviderInterface;
 use PHPdot\Contracts\Package\ManifestInterface;
+use PHPdot\Pool\ConnectorFactory;
+
+use function PHPdot\Pool\pooled;
+
 use PHPdot\RabbitMQ\Config\RabbitMQConfig;
 use PHPdot\RabbitMQ\Event\AfterCommitPublisher;
 use PHPdot\RabbitMQ\Event\EventSenderInterface;
@@ -41,20 +45,34 @@ final class RabbitMQDefinitions implements DefinitionsProviderInterface
 
     public static function definitions(ConfigurationInterface $config, ManifestInterface $manifest): array
     {
-        return self::recorder(class_exists(self::OUTBOX)) + self::bound();
+        $direct = class_exists(self::OUTBOX) ? [] : self::publisher($config->dto('rabbitmq', RabbitMQConfig::class));
+
+        return $direct + self::bound();
     }
 
     /**
-     * The dispatcher's recorder: this package's publisher after commit, unless the outbox is installed and records
-     * them itself.
+     * The publisher after commit, bound when the outbox is not installed to record the runs itself: the dispatcher's
+     * recorder, the sender, and the pooled connection the sender borrows inside a request, as database and Redis
+     * connections are borrowed.
      *
-     * @param bool $outboxInstalled Whether phpdot/event-outbox is installed
+     * @param RabbitMQConfig $rabbit The broker settings: the publish timeout and the publisher's pool sizing
+     *
+     * @throws RabbitMQException When phpdot/pool is not installed
      *
      * @return array<string, mixed>
      */
-    public static function recorder(bool $outboxInstalled): array
+    public static function publisher(RabbitMQConfig $rabbit): array
     {
-        return $outboxInstalled ? [] : [
+        if (!function_exists('PHPdot\\Pool\\pooled')) {
+            throw new RabbitMQException('phpdot/rabbitmq publishes events from requests over pooled connections: install phpdot/pool, or phpdot/event-outbox to publish from its relay instead.');
+        }
+
+        return [
+            RabbitMqEventSender::CONNECTION => pooled(RabbitMqEventSender::CONNECTION, new ConnectorFactory(
+                $rabbit->publishPoolBlock(),
+                static fn(array $block, ContainerInterface $c): RabbitMQConnector => new RabbitMQConnector(self::tracer($c), $rabbit->forPublishing()),
+            )),
+            EventSenderInterface::class => scoped(static fn(ContainerInterface $c): EventSenderInterface => new RabbitMqEventSender($c, $rabbit->eventExchange)),
             PublicationRecorderInterface::class => scoped(static function (ContainerInterface $c): PublicationRecorderInterface {
                 $sender = $c->get(EventSenderInterface::class);
                 $tracer = $c->get(TracerInterface::class);
@@ -77,16 +95,6 @@ final class RabbitMQDefinitions implements DefinitionsProviderInterface
     private static function bound(): array
     {
         return [
-            EventSenderInterface::class => scoped(static function (ContainerInterface $c): EventSenderInterface {
-                $config = $c->get(RabbitMQConfig::class);
-                $tracer = $c->get(TracerInterface::class);
-
-                if (!$config instanceof RabbitMQConfig || !$tracer instanceof TracerInterface) {
-                    throw new RabbitMQException('The container did not yield the RabbitMQ configuration and a tracer.');
-                }
-
-                return new RabbitMqEventSender(new RabbitMQConnection($config->withEvents(), $tracer), $config->eventExchange);
-            }),
             PublicationTransportInterface::class => scoped(static function (ContainerInterface $c): PublicationTransportInterface {
                 $config = $c->get(RabbitMQConfig::class);
                 $tracer = $c->get(TracerInterface::class);
@@ -104,5 +112,15 @@ final class RabbitMQDefinitions implements DefinitionsProviderInterface
                 );
             }),
         ];
+    }
+
+    /**
+     * @throws RabbitMQException When the container yields no tracer
+     */
+    private static function tracer(ContainerInterface $container): TracerInterface
+    {
+        $tracer = $container->get(TracerInterface::class);
+
+        return $tracer instanceof TracerInterface ? $tracer : throw new RabbitMQException('The container did not yield a tracer.');
     }
 }

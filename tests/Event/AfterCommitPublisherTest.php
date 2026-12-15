@@ -67,11 +67,14 @@ final class AfterCommitPublisherTest extends TestCase
     public function aBrokerThatIsDownAfterTheCommitLosesTheRunAndKeepsTheCommit(): void
     {
         $this->sender->down = true;
-        $this->publisher()->record([$this->listenerRun('A')]);
-
+        $publisher = $this->publisher();
+        $publisher->record([$this->listenerRun('A'), $this->listenerRun('B')]);
+        $this->commits->commit();
+        $publisher->record([$this->listenerRun('C')]);
         $this->commits->commit();
 
         self::assertSame([], $this->sender->sent);
+        self::assertSame(1, $this->sender->tries, 'once down, the rest of the request is dropped without waiting again');
     }
 
     #[Test]

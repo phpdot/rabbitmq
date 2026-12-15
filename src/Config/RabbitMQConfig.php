@@ -43,6 +43,8 @@ final readonly class RabbitMQConfig
      * @param string $eventQueue The queue the workers of background events consume; applications sharing a virtual host each need their own
      * @param string $eventDeadQueue The queue a background event whose listener failed waits in, to be seen and replayed; applications sharing a virtual host each need their own
      * @param string $changeQueue The queue the database's row changes arrive on, read by cdc:drain
+     * @param int $publishTimeoutMs The longest publishing after a commit waits for the broker, in milliseconds: one dial or one write, never retried; a run that does not get through in it is logged and dropped
+     * @param array<string, mixed> $publishPool The publisher's pool sizing (the keys of config/pool.php); it opens no connection before the first send unless minConnections says so
      */
     public function __construct(
         public string $host = 'localhost',
@@ -60,7 +62,30 @@ final readonly class RabbitMQConfig
         public string $eventQueue = 'events.work',
         public string $changeQueue = 'changes',
         public string $eventDeadQueue = 'events.dead',
+        public int $publishTimeoutMs = 1000,
+        public array $publishPool = [],
     ) {}
+
+    /**
+     * The settings a publisher after commit connects with: the event topology, one dial or write
+     * of at most publishTimeoutMs, and no retry, so a request never waits on a broker that is down
+     * for longer than that.
+     */
+    public function forPublishing(): self
+    {
+        return clone($this->withEvents(), ['timeoutMs' => $this->publishTimeoutMs, 'maxRetries' => 0]);
+    }
+
+    /**
+     * The publisher's pool block: no connection opened ahead, and a borrow that waits no longer
+     * than a publish may, unless publishPool says otherwise.
+     *
+     * @return array{pool: array<string, mixed>}
+     */
+    public function publishPoolBlock(): array
+    {
+        return ['pool' => $this->publishPool + ['minConnections' => 0, 'borrowTimeout' => $this->publishTimeoutMs / 1000]];
+    }
 
     /**
      * The same settings with the exchange, the queue and the dead-letter queue of background
