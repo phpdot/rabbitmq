@@ -173,10 +173,31 @@ final class RabbitMQConnection
     }
 
     /**
-     * Checks whether the connection is alive.
+     * Whether the connection can go back to a pool for the next borrower, without
+     * connecting or waiting: it is open, the broker has not hung up on it, and its
+     * channel is still open with no consumer on it.
+     *
+     * A borrower that reaches the channel can leave state on it. A channel it closed, one
+     * still consuming, or one the broker closed after an error (a publish to a missing
+     * exchange) once that close has reached the socket, is seen here, and the connection
+     * is refused so the pool opens a fresh one. A broker's close still on its way is
+     * caught by the sender's own hungUp() check before its next publish. Confirm
+     * mode, transaction mode, QoS and the return, ack and nack listeners cannot be undone
+     * on an open channel and cannot be seen from outside php-amqplib; this package never
+     * sets them on a pooled connection, which only publishes (exchange declarations, kept
+     * on the broker, and basic.publish).
      *
      * @return bool
      */
+    public function reusable(): bool
+    {
+        if (!$this->isConnected() || $this->hungUp() || $this->channel === null) {
+            return false;
+        }
+
+        return $this->channel->is_open() && !$this->channel->is_consuming();
+    }
+
     /**
      * Whether the broker hung up on a connection that expects nothing while idle (a publisher's): its socket has
      * something to read, the end of the stream or a close, so the next write would be lost or refused. Never true for
@@ -202,6 +223,11 @@ final class RabbitMQConnection
         return @stream_select($read, $write, $except, 0) !== 0;
     }
 
+    /**
+     * Checks whether the connection is alive.
+     *
+     * @return bool
+     */
     public function isConnected(): bool
     {
         if (!$this->connected || $this->connection === null) {

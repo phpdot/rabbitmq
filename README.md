@@ -175,6 +175,13 @@ boot stops. A pooled connection the broker hung up on (it restarted) is seen bef
 socket has something to read while it expects nothing) and dialled again, by the sender and by the pool's liveness
 check, so a restart of the broker loses no run.
 
+The pool runs `RabbitMQConnector::reset()` on every connection it takes back. A borrower that reached the channel
+can leave state on it: a channel it closed, a consumer, or a channel the broker closed after an error once that
+close has reached the socket, is seen there and the connection refused, so the next borrower gets a fresh one (a
+close still on its way is caught by the sender's own check before its next publish). Confirm mode, transaction mode, QoS and the return, ack and nack
+listeners cannot be undone on an open channel nor seen from outside php-amqplib; the package never sets them on the
+pooled connection, which only declares exchanges and publishes.
+
 With the broker down, a request waits for it once, at most `publishTimeoutMs` (one dial or one write, never
 retried), then logs `event.publish_failed` and drops the run; for the next five seconds every run is dropped without
 trying. The pool opens nothing ahead (`minConnections` 0) and a borrow waits no longer than a publish, unless
@@ -189,7 +196,7 @@ on it; `RabbitMQConnector` bridges to `phpdot/pool`.
 ```mermaid
 graph TD
     APP["Application / phpdot/pool"]
-    CONNECTOR["RabbitMQConnector<br/><br/>Contracts Pool ConnectorInterface"]
+    CONNECTOR["RabbitMQConnector<br/><br/>Contracts Pool ConnectorInterface:<br/>connect / isAlive / reset / close"]
     CONN["RabbitMQConnection<br/><br/>topology, resilient reconnect,<br/>channel lifecycle"]
     OPS["Publisher / Consumer<br/>TopologyManager / Replayer<br/><br/>publish, consume, retry + DLQ, replay"]
     CLI["Cli\\Command\\*<br/><br/>Symfony Console: status, queues,<br/>peek, replay, dlq:analyze, events:consume"]

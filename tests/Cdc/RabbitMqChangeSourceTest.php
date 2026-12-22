@@ -140,6 +140,55 @@ final class RabbitMqChangeSourceTest extends TestCase
         $this->source->consume(static function (): void {});
     }
 
+    #[Test]
+    public function aBatchIsWhatHadArrivedAndIsAcknowledgedAtOnce(): void
+    {
+        $batches = [];
+        $tag = 0;
+
+        $this->channel->expects(self::once())->method('basic_qos')->with(0, 3, false);
+        $this->channel->method('is_consuming')->willReturnOnConsecutiveCalls(true, true, false);
+        $this->channel->method('wait')->willReturnCallback(function (mixed $allowed = null, bool $nonBlocking = false) use (&$tag): void {
+            /**
+             * Five messages come: the first of each batch is waited for, the rest are already on the line.
+             */
+            if (!$nonBlocking || $tag < 5) {
+                $tag++;
+                $this->deliver('{"n":' . $tag . '}', $tag);
+            }
+        });
+        $acknowledged = [];
+        $this->channel->expects(self::exactly(2))->method('basic_ack')->willReturnCallback(static function (int $delivery, bool $multiple) use (&$acknowledged): void {
+            $acknowledged[] = [$delivery, $multiple];
+        });
+
+        $this->source->consumeBatches(static function (array $bodies) use (&$batches): void {
+            $batches[] = $bodies;
+        }, 3);
+
+        self::assertSame([['{"n":1}', '{"n":2}', '{"n":3}'], ['{"n":4}', '{"n":5}']], $batches, 'never more than the largest batch, never waiting to grow');
+        self::assertSame([[3, true], [5, true]], $acknowledged, 'each batch settled by one acknowledgement of its last message');
+    }
+
+    #[Test]
+    public function aBatchWhoseHandlerThrowsIsStillAcknowledged(): void
+    {
+        $this->channel->method('is_consuming')->willReturnOnConsecutiveCalls(true, false);
+        $delivered = false;
+        $this->channel->method('wait')->willReturnCallback(function () use (&$delivered): void {
+            if (!$delivered) {
+                $delivered = true;
+                $this->deliver('{}', 1);
+            }
+        });
+        $this->channel->expects(self::once())->method('basic_ack')->with(1, true);
+        $this->channel->expects(self::never())->method('basic_nack');
+
+        $this->source->consumeBatches(static function (): never {
+            throw new RuntimeException('listener container is gone');
+        }, 10);
+    }
+
     private function deliver(string $body, int $tag): void
     {
         $message = new AMQPMessage($body, ['message_id' => 'm-' . $tag]);

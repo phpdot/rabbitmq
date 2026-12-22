@@ -8,8 +8,8 @@ declare(strict_types=1);
  *
  * Lets any pool (e.g., `phpdot/pool`) hold and manage `RabbitMQConnection`
  * instances: `connect()` builds a fresh connection and ensures it's open;
- * `isAlive()` reports the underlying AMQP socket state; `close()` shuts
- * the connection down.
+ * `isAlive()` reports the underlying AMQP socket state; `reset()` refuses a
+ * connection its borrower left state on; `close()` shuts the connection down.
  *
  * The connector itself depends only on `PHPdot\Contracts\Pool\ConnectorInterface`
  * — it does not require `phpdot/pool` at runtime, so `phpdot/rabbitmq` stays
@@ -65,6 +65,24 @@ final class RabbitMQConnector implements ConnectorInterface
 
         try {
             return $connection->isConnected() && !$connection->hungUp();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Refuse a returned connection the last borrower left state on: a channel the
+     * broker closed, or a consumer (see `RabbitMQConnection::reusable()`). The pool
+     * closes it and the next borrower gets a fresh one. Never throws.
+     */
+    public function reset(object $connection): bool
+    {
+        if (!$connection instanceof RabbitMQConnection) {
+            return false;
+        }
+
+        try {
+            return $connection->reusable();
         } catch (Throwable) {
             return false;
         }

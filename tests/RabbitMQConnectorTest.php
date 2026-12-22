@@ -49,6 +49,13 @@ final class RabbitMQConnectorTest extends TestCase
     }
 
     #[Test]
+    public function reset_refuses_foreign_objects_and_a_disconnected_connection(): void
+    {
+        self::assertFalse($this->connector->reset(new stdClass()));
+        self::assertFalse($this->connector->reset(new RabbitMQConnection(new RabbitMQConfig(), new SilentTracer())));
+    }
+
+    #[Test]
     public function close_is_a_no_op_for_foreign_objects(): void
     {
         // Must not throw.
