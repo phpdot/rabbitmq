@@ -19,12 +19,13 @@ message replay, a set of Symfony Console commands for operating queues, and a co
 | Requirement | Constraint |
 |---|---|
 | PHP | `>= 8.5` |
-| `phpdot/console` | `^0.7` |
 | `php-amqplib/php-amqplib` | `^3.0` |
-| `phpdot/contracts` | `^0.7` |
-| `phpdot/event` | `^0.7` |
-| `phpdot/pool` | `^0.7`, when publishing after commit (event-outbox not installed) |
+| `phpdot/contracts` | `^0.8` |
+| `phpdot/event` | `^0.8` |
+| `psr/container` | `^2.0` |
 | `symfony/console` | `^8.0` |
+
+`phpdot/pool` is needed when publishing after commit without event-outbox.
 
 php-amqplib brings `ext-sockets` and `ext-mbstring`. `phpdot/container` is a dev-only suggestion — the
 `#[Config('rabbitmq')]` attribute on `RabbitMQConfig` is inert until a phpdot application reflects it.
