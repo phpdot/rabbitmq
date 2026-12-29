@@ -20,8 +20,8 @@ message replay, a set of Symfony Console commands for operating queues, and a co
 |---|---|
 | PHP | `>= 8.5` |
 | `php-amqplib/php-amqplib` | `^3.0` |
-| `phpdot/contracts` | `^0.8` |
-| `phpdot/event` | `^0.8` |
+| `phpdot/contracts` | `^0.9` |
+| `phpdot/event` | `^0.9` |
 | `psr/container` | `^2.0` |
 | `symfony/console` | `^8.0` |
 
