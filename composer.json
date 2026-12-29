@@ -30,6 +30,7 @@
         "friendsofphp/php-cs-fixer": "^3.94",
         "phpdot/config": "^0.8",
         "phpdot/container": "^0.8",
+        "phpdot/database": "^0.8",
         "phpdot/event-outbox": "^0.8",
         "phpdot/package": "^0.8",
         "phpdot/pool": "^0.8",
